@@ -72,3 +72,20 @@ Closure requires explicit review and current successful observations;
 an unresolved integrity alert blocks closure. The SQLite database
 records metadata, not copies of original evidence. See
 [Case security](../Security/Case_Security.md) for limits and risks.
+
+
+## v0.2.0.dev2 SQLite connection hardening
+
+```text
+checked local directory --> SQLite connection
+    --> native defensive configuration (where available)
+    --> trusted_schema OFF + fixed schema validation
+    --> mandatory deny-by-default SQL authorizer
+    --> parameterized case operations + transaction + manifest replay
+```
+
+The schema and store version 1 are unchanged. Existing dev1 case history
+is preserved; newly recorded events identify the current engine version.
+The authorizer reduces the SQL surface exposed by the engine's own
+connection; it is not protection against trusted same-user code,
+external database writers, or unpatched SQLite library vulnerabilities.

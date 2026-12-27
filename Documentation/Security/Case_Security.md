@@ -1,6 +1,7 @@
-# Case manifest and local store — v0.2.0.dev1
+# Case manifest and local store — v0.2.0.dev2
 
-Status: independent development candidate, not an approved release.
+Status: unreleased hardening candidate, not an approved stable release.
+The preceding dev1 checkpoint was integrated through pull request #3.
 The 0.1.0 public artifact remains unchanged. This design adds a local
 case workflow to its existing safe I/O, evidence and SHA-256 engine.
 
@@ -24,6 +25,17 @@ case workflow to its existing safe I/O, evidence and SHA-256 engine.
   paths: trust the host, filesystem, current user and checked ancestors.
   The controls do not isolate privileged actors, same-UID processes or
   malicious OS/library behavior.
+- After fixed schema validation, a mandatory connection authorizer permits
+  only required case-table operations, reads of the two known columns,
+  count/length functions and transaction control. It denies other SQL,
+  including schema changes, deletion, case-ID updates, extension loading,
+  virtual tables, attachments, PRAGMA changes and triggers/views. This
+  is connection-level defense in depth, not a general SQL sandbox.
+- Native extension loading is disabled where exposed by Python. The
+  native defensive and extension-loading configuration flags are checked
+  when available; failure to apply an exposed flag aborts connection setup.
+  On builds lacking these flags, the SQL authorizer and existing
+  trusted_schema restriction remain mandatory. Schema version 1 is unchanged.
 - Each write uses BEGIN IMMEDIATE and either commits the whole case or
   rolls back on failure. The stored JSON is revalidated by state-machine
   replay at read and before save. This detects inconsistent state, not
@@ -63,6 +75,7 @@ assurance of evidentiary admissibility or a full organizational SGSI.
 | CVP-C08 | Resource exhaustion / finite evidence, event, file and snapshot limits | ISO/IEC 27005 | test_evidence_limit, test_event_limit_no_mutation, test_case_count_limit, test_reject_oversized_file_before_registering |
 | CVP-C09 | Sensitive export / allowlisted fields, controlled labels | ISO/IEC 27701 | test_cli_separate_process_workflow, test_invalid_observation_never_logs_raw_values |
 | CVP-C10 | Release/supply-chain risk / explicit source allowlist, CI and offline package checks | NIST SSDF, OpenSSF | regression, dependency/license/SBOM, static and secret review required before release |
+| CVP-C11 | Unneeded SQLite capabilities / connection authorizer, disabled extensions and native defensive flags where supported | ISO/IEC 27002, NIST SSDF | test_sql_authorizer_denies_unneeded_operations, test_native_sqlite_defenses_when_available, test_native_config_failure_is_not_ignored, test_authorizer_denies_indirect_or_unknown_operations |
 
 ## Residual risks and release gates
 
@@ -71,6 +84,10 @@ assurance of evidentiary admissibility or a full organizational SGSI.
   recovery procedure, retention/purge policy or multi-user authorization.
   Use synthetic data only. Do not equate SQLite consistency with an
   immutable chain of custody.
+- SQLite parses known local databases before the authorizer is installed
+  for case operations. The new controls do not eliminate risks in the
+  SQLite library, trusted host or database parser. Maintain reviewed
+  system dependencies; never import untrusted SQLite databases.
 - Live database synchronization and backup/restore remain to be tested;
   store on a trusted local Linux filesystem. Limits reduce worst-case
   usage but not disk exhaustion or performance pressure. Single snapshot

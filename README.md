@@ -6,9 +6,10 @@ evidence processing reproducible without requiring a broader forensic
 toolkit or executing unknown samples.
 
 Version 0.1.0 is the initial public development pre-release.
-Version 0.2.0.dev1 is an **unpublished development candidate** for local
-case management, not a certified forensic acquisition system or a
-general-purpose malware scanner.
+Version 0.2.0.dev2 is an **unreleased development candidate** for local
+case management and SQLite connection hardening. The preceding dev1
+checkpoint was integrated through pull request #3. Neither is a certified
+forensic acquisition system or a general-purpose malware scanner.
 
 ## Capabilities
 
@@ -113,6 +114,10 @@ Case verification exit codes: 0 matching observed content; 1 altered;
 2 inconclusive or operation error. An alteration blocks closure even
 after a subsequent match. The database is local, unencrypted, and its
 records are not authenticated or tamper-proof. Actor labels are declared.
+The dev2 SQLite connection applies a deny-by-default SQL authorizer after
+fixed schema validation, disables extension loading where exposed, and
+enables verified native defensive configuration where supported. Existing
+dev1 stores remain schema-compatible; no history is rewritten.
 Case observations are limited to 64 MiB per file. Use only synthetic
 lab data in this development candidate. See the [case security and
 risk-control record](Documentation/Security/Case_Security.md).
@@ -187,7 +192,8 @@ documentation are licensed under Apache-2.0 as described in
 [LICENSE_SCOPE.md](LICENSE_SCOPE.md).
 
 The maintainer approved public distribution of this independent candidate.
-The v0.1.0 pre-release is preserved; v0.2.0.dev1 is not released.
+The v0.1.0 pre-release is preserved; v0.2.0.dev2 is not released.
+Stable v0.2.0 remains subject to full validation and maintainer approval.
 The candidate does not incorporate third-party tools, private laboratory
 materials or the private repository history. No external program acceptance
 or endorsement is claimed.

@@ -3,7 +3,8 @@
 ## Supported development version
 
 CyberCVP 0.1.0 is the initial public development pre-release; the
-unpublished 0.2.0.dev1 case candidate is under review. Both are
+0.2.0.dev1 checkpoint was integrated through pull request #3, and the
+unreleased 0.2.0.dev2 SQLite hardening candidate is under review. All are
 development-stage local defensive analysis engines,
 not a hardened sandbox or a certified forensic acquisition system.
 
@@ -38,3 +39,7 @@ and [publication policy](Documentation/Security/Publication_Policy.md).
 
 Case handling limits and the new local storage trust model are documented
 in [Case security](Documentation/Security/Case_Security.md).
+
+The connection-level SQL restrictions are defense in depth. They do not
+patch SQLite, protect against already trusted same-user processes or
+make untrusted database imports safe. Keep the system SQLite updated.

@@ -26,6 +26,58 @@ _SCHEMA = (
 )
 
 
+def _configure_native_defenses(db: sqlite3.Connection) -> None:
+    """Turn off extension loading and opt into native defenses when exposed.
+
+    Python 3.10/3.11 may not expose setconfig/getconfig; the SQL authorizer
+    remains mandatory on every supported version. Do not silently ignore
+    a failed configuration when a native option is available.
+    """
+    if hasattr(db, "enable_load_extension"):
+        db.enable_load_extension(False)
+    if hasattr(db, "setconfig") and hasattr(db, "getconfig"):
+        for name, enabled in (
+            ("SQLITE_DBCONFIG_DEFENSIVE", True),
+            ("SQLITE_DBCONFIG_ENABLE_LOAD_EXTENSION", False),
+        ):
+            option = getattr(sqlite3, name, None)
+            if option is not None:
+                db.setconfig(option, enabled)
+                if db.getconfig(option) != enabled:
+                    raise ValueError("SQLite native defense configuration failed")
+
+
+def _case_sql_authorizer(action, target, detail, database, source):
+    """Allow only the operations required after the known schema is verified.
+
+    SQLite supplies action-specific arguments at statement preparation.
+    No statements originating in a trigger or view are permitted. This
+    connection-level defense is not a sandbox for arbitrary same-UID code.
+    """
+    if source is not None:
+        return sqlite3.SQLITE_DENY
+    if action == sqlite3.SQLITE_SELECT:
+        return sqlite3.SQLITE_OK
+    if action == sqlite3.SQLITE_READ:
+        if database == "main" and target == "cases" and detail in ("case_id", "snapshot"):
+            return sqlite3.SQLITE_OK
+    elif action == sqlite3.SQLITE_INSERT:
+        if database == "main" and target == "cases":
+            return sqlite3.SQLITE_OK
+    elif action == sqlite3.SQLITE_UPDATE:
+        if database == "main" and target == "cases" and detail == "snapshot":
+            return sqlite3.SQLITE_OK
+    elif action == sqlite3.SQLITE_FUNCTION:
+        if detail in ("count", "length"):
+            return sqlite3.SQLITE_OK
+    elif action == sqlite3.SQLITE_TRANSACTION:
+        if target in ("BEGIN", "COMMIT", "ROLLBACK"):
+            return sqlite3.SQLITE_OK
+    # In particular, deny DDL, DELETE, ATTACH, DETACH, PRAGMA, extensions,
+    # FTS/virtual tables, and unrecognized functions or action codes.
+    return sqlite3.SQLITE_DENY
+
+
 def _check_ancestor(fd: int) -> None:
     metadata = os.fstat(fd)
     mode = stat.S_IMODE(metadata.st_mode)
@@ -114,6 +166,7 @@ class CaseStore:
             # this path; the local directory and its parents must be trusted.
             uri = f"file:/proc/self/fd/{self._fd}/{DB_NAME}?mode=rw"
             self._db = sqlite3.connect(uri, uri=True, isolation_level=None, timeout=5)
+            _configure_native_defenses(self._db)
             self._db.execute("PRAGMA trusted_schema=OFF")
             if self._db.execute("PRAGMA trusted_schema").fetchone() != (0,):
                 raise ValueError("SQLite trusted_schema setting unavailable")
@@ -134,6 +187,9 @@ class CaseStore:
                 != [("table", "cases", _SCHEMA)]
             ):
                 raise ValueError("Unexpected case-store schema")
+            # Bootstrap uses only fixed internal SQL. Once the exact schema
+            # is established, enforce deny-by-default SQL for all operations.
+            self._db.set_authorizer(_case_sql_authorizer)
             return self
         except BaseException:
             self.__exit__(None, None, None)
@@ -200,7 +256,7 @@ class CaseStore:
     def create(self, case: CaseManifest) -> str:
         with self._transaction():
             db = self._connection()
-            if db.execute("SELECT count(*) FROM cases").fetchone()[0] >= MAX_CASES:
+            if db.execute("SELECT count(case_id) FROM cases").fetchone()[0] >= MAX_CASES:
                 raise ValueError("Case count limit reached")
             db.execute("INSERT INTO cases VALUES (?, ?)", (case.case_id, self._encode(case)))
         return case.case_id
