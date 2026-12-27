@@ -10,6 +10,7 @@ from .file_analyzer import identify_file
 from .evidence import register_evidence
 from .report import generate_report, serialize_report
 from .yara_engine import scan_file
+from .case_cli import add_case_parser, run_case
 
 
 def build_parser():
@@ -45,11 +46,15 @@ def build_parser():
         if name == "verify":
             command.add_argument("expected_hash")
 
+    add_case_parser(commands)
     return parser
 
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
+
+    if args.command == "case":
+        return run_case(args)
 
     try:
         if args.command == "hash":

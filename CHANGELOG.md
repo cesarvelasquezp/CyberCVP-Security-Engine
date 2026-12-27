@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0.dev1 - Unpublished development candidate (2026-12-27)
+
+- Added a versioned case manifest with explicit review and closure,
+  persistent local SQLite store, bounded fresh evidence observations,
+  metadata-only JSON/CSV export and integrity-alert handling.
+- Preserved existing hash, verify, identify, evidence, report and YARA
+  commands; reused original checked read-only file access and hashing.
+- Added synthetic unit and integration tests and a preliminary
+  risk-control traceability record. No new runtime package dependencies.
+- Candidate has not passed the full release gate; historical 0.1.0
+  test and coverage results are not attributed to the new code.
+
 ## 0.1.0 - Development checkpoint (2026-12-18)
 
 This is a reviewed development checkpoint and initial public release

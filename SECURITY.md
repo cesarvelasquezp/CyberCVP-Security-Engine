@@ -2,7 +2,9 @@
 
 ## Supported development version
 
-CyberCVP 0.1.0 is a development-stage local defensive analysis engine,
+CyberCVP 0.1.0 is the initial public development pre-release; the
+unpublished 0.2.0.dev1 case candidate is under review. Both are
+development-stage local defensive analysis engines,
 not a hardened sandbox or a certified forensic acquisition system.
 
 Security improvements are prioritized for the reviewed current development
@@ -33,3 +35,6 @@ For scope, safe I/O limitations, synthetic YARA controls and observed
 automated checks, see the
 [security validation record](Documentation/Security/Security_Validation.md)
 and [publication policy](Documentation/Security/Publication_Policy.md).
+
+Case handling limits and the new local storage trust model are documented
+in [Case security](Documentation/Security/Case_Security.md).
