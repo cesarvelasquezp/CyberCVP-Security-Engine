@@ -16,7 +16,9 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from cybercvp.case_manifest import CaseManifest
-from cybercvp.case_store import CaseStore, DB_NAME
+from cybercvp.case_store import (
+    CaseStore, DB_NAME, _case_sql_authorizer, _configure_native_defenses,
+)
 from cybercvp.cli import main
 from cybercvp.evidence import register_evidence
 from cybercvp.integrity import _hash_stream
@@ -411,20 +413,109 @@ class StoreTests(unittest.TestCase):
 
     def test_sqlite_update_of_missing_case_fails_and_rolls_back(self):
         before = self.get()
+        missing = CaseManifest("MISSING", "analyst")
         with CaseStore(self.directory) as store:
-            original_observe = store._observe
-
-            def observe_with_lost_row(path):
-                record = original_observe(path)
-                # Controlled fault injection, within the same transaction:
-                # the subsequent UPDATE affects zero rows.
-                store._connection().execute("DELETE FROM cases WHERE case_id=?", (self.cid,))
-                return record
-
-            with patch.object(store, "_observe", side_effect=observe_with_lost_row):
-                with self.assertRaisesRegex(ValueError, "Case update failed"):
-                    store.add_file(self.cid, self.sample, "sample", "analyst")
+            with self.assertRaisesRegex(ValueError, "Case update failed"):
+                with store._transaction():
+                    # Fault injection via an authorized update followed by an
+                    # update affecting zero rows. DELETE is now prohibited.
+                    store._connection().execute(
+                        "UPDATE cases SET snapshot=? WHERE case_id=?",
+                        ("synthetic invalid snapshot", self.cid),
+                    )
+                    store._save(missing)
         self.assertEqual(self.get(), before)
+
+    def test_sql_authorizer_denies_unneeded_operations(self):
+        before = self.get()
+        with CaseStore(self.directory) as store:
+            db = store._connection()
+            statements = (
+                ("DELETE FROM cases WHERE case_id=?", (self.cid,)),
+                ("UPDATE cases SET case_id=? WHERE case_id=?", (str(uuid4()), self.cid)),
+                ("CREATE TABLE extra (x INTEGER)", ()),
+                ("CREATE VIRTUAL TABLE lab_fts USING fts5(x)", ()),
+                ("ATTACH DATABASE ':memory:' AS other", ()),
+                ("PRAGMA trusted_schema=ON", ()),
+                ("PRAGMA writable_schema=ON", ()),
+                ("SELECT load_extension(?)", ("synthetic-nonexistent-extension",)),
+                ("SELECT random()", ()),
+                ("SELECT name FROM sqlite_master", ()),
+                ("WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x<2) SELECT x FROM n", ()),
+            )
+            for statement, params in statements:
+                with self.subTest(statement=statement):
+                    with self.assertRaises(sqlite3.DatabaseError):
+                        db.execute(statement, params).fetchall()
+            self.assertEqual(db.execute("SELECT count(case_id) FROM cases").fetchone(), (1,))
+            self.assertEqual(store.show(self.cid), before)
+        self.assertEqual(self.get(), before)
+        self.assertEqual(set(os.listdir(self.directory)), {DB_NAME})
+
+    def test_native_sqlite_defenses_when_available(self):
+        with CaseStore(self.directory) as store:
+            db = store._connection()
+            if hasattr(db, "getconfig") and hasattr(sqlite3, "SQLITE_DBCONFIG_DEFENSIVE"):
+                self.assertTrue(db.getconfig(sqlite3.SQLITE_DBCONFIG_DEFENSIVE))
+            if hasattr(db, "getconfig") and hasattr(sqlite3, "SQLITE_DBCONFIG_ENABLE_LOAD_EXTENSION"):
+                self.assertFalse(db.getconfig(sqlite3.SQLITE_DBCONFIG_ENABLE_LOAD_EXTENSION))
+            # The SQL authorization gate is mandatory even on Python 3.10/3.11.
+            with self.assertRaises(sqlite3.DatabaseError):
+                db.execute("PRAGMA journal_mode=WAL")
+            self.assertEqual(store.show(self.cid)["status"], "open")
+
+    def test_native_config_failure_is_not_ignored(self):
+        class Connection:
+            def enable_load_extension(self, enabled):
+                self.extension_enabled = enabled
+
+            def setconfig(self, option, enabled):
+                pass
+
+            def getconfig(self, option):
+                return False
+
+        db = Connection()
+        with patch.object(sqlite3, "SQLITE_DBCONFIG_DEFENSIVE", 1010, create=True):
+            with self.assertRaisesRegex(ValueError, "native defense configuration failed"):
+                _configure_native_defenses(db)
+        self.assertFalse(db.extension_enabled)
+
+    def test_authorizer_denies_indirect_or_unknown_operations(self):
+        self.assertEqual(
+            _case_sql_authorizer(sqlite3.SQLITE_READ, "cases", "snapshot", "main", "lab_view"),
+            sqlite3.SQLITE_DENY,
+        )
+        self.assertEqual(
+            _case_sql_authorizer(sqlite3.SQLITE_READ, "cases", "snapshot", "temp", None),
+            sqlite3.SQLITE_DENY,
+        )
+        self.assertEqual(
+            _case_sql_authorizer(-1, None, None, None, None),
+            sqlite3.SQLITE_DENY,
+        )
+        # Simulate a Python build without the optional native configuration API.
+        _configure_native_defenses(object())
+
+    def test_dev1_case_reopens_and_preserves_history_in_dev2(self):
+        state = self.get()
+        state["engine_version"] = "0.2.0.dev1"
+        for event in state["events"]:
+            event["engine_version"] = "0.2.0.dev1"
+        raw = json.dumps(state, ensure_ascii=True, sort_keys=True, separators=(",", ":"))
+        db = sqlite3.connect(self.directory / DB_NAME)
+        try:
+            db.execute("UPDATE cases SET snapshot=? WHERE case_id=?", (raw, self.cid))
+            db.commit()
+        finally:
+            db.close()
+        self.assertEqual(self.get(), state)
+        eid = self.add_sample()
+        after = self.get()
+        self.assertEqual(after["events"][0], state["events"][0])
+        self.assertEqual(after["engine_version"], "0.2.0.dev1")
+        self.assertEqual(after["events"][-1]["engine_version"], "0.2.0.dev2")
+        self.assertEqual(after["evidence"][0]["evidence_id"], eid)
 
     def test_cli_mismatch_and_unavailable_exit_codes(self):
         eid = self.add_sample()

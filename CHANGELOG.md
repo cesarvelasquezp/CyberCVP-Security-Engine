@@ -1,6 +1,20 @@
 # Changelog
 
-## 0.2.0.dev1 - Unpublished development candidate (2026-12-27)
+## 0.2.0.dev2 - Development candidate (2026-12-27)
+
+- Added a mandatory, deny-by-default SQLite connection authorizer after
+  fixed schema validation. Restricts SQL to the case table, required
+  operations, functions and transactions; rejects unrelated SQL.
+- Disabled extension loading where exposed and verified native defensive
+  settings when available. Configuration failures are not ignored.
+- Preserved store schema version 1 and existing event history; changed the
+  count query to use the non-null case identifier.
+- Added synthetic authorization, native configuration, rollback and
+  cross-version history tests. No new runtime package dependencies.
+- Full regression, CI, dependency review and stable release approval
+  remain pending. These controls do not substitute for SQLite updates.
+
+## 0.2.0.dev1 - Integrated development checkpoint (2026-12-27)
 
 - Added a versioned case manifest with explicit review and closure,
   persistent local SQLite store, bounded fresh evidence observations,
@@ -9,8 +23,10 @@
   commands; reused original checked read-only file access and hashing.
 - Added synthetic unit and integration tests and a preliminary
   risk-control traceability record. No new runtime package dependencies.
-- Candidate has not passed the full release gate; historical 0.1.0
-  test and coverage results are not attributed to the new code.
+- Integrated through pull request #3: 188 tests, 65 subtests and rounded
+  99% combined coverage observed locally on Kali; CI passed Python
+  3.10, 3.12 and 3.14. These results belong to dev1, not dev2.
+  Stable release approval remained pending.
 
 ## 0.1.0 - Development checkpoint (2026-12-18)
 
