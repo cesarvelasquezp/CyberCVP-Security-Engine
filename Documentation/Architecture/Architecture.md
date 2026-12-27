@@ -28,6 +28,9 @@ Authorized local file
 | `evidence.py` | Evidence ID, file name, size, digest, type and UTC time |
 | `audit.py` | Structured audit events |
 | `report.py` | Versioned JSON report |
+| `case_manifest.py` | Case state, metadata, observations and review; strict replay |
+| `case_store.py` | Transactional local SQLite, checked store and file observation |
+| `case_cli.py` | Case subcommands and JSON/CSV stdout |
 | `yara_engine.py` | Bounded snapshot and rule integrity, controlled scanner and result parsing |
 
 Safe I/O rejects symbolic links in file path components, parent traversal
@@ -49,3 +52,23 @@ does not establish that a complete file format is valid.
 
 The engine is intended for authorized local defensive analysis. Broader
 compatibility and security validation are ongoing.
+
+## v0.2.0.dev1 local case increment
+
+```text
+case CLI --> dedicated owner-only local SQLite directory
+  |             |
+  |             +--> case_manifest state + events (transaction and replay)
+  |
+  +--> evidence.register_evidence(max_bytes=64 MiB)
+        --> original safe_io + integrity + file_analyzer (read-only)
+  |
+  +--> JSON manifest or CSV evidence rows to stdout
+```
+
+The existing one-file reports and structured audit events remain
+compatible. A case event history is a separate, versioned schema.
+Closure requires explicit review and current successful observations;
+an unresolved integrity alert blocks closure. The SQLite database
+records metadata, not copies of original evidence. See
+[Case security](../Security/Case_Security.md) for limits and risks.

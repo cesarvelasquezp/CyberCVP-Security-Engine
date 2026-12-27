@@ -51,3 +51,9 @@
 !/src/cybercvp/rules/cybercvp_test.yar
 !/src/cybercvp/safe_io.py
 !/src/cybercvp/yara_engine.py
+!/Documentation/Security/Case_Security.md
+!/Tests/integration/test_case_store.py
+!/Tests/unit/test_case_manifest.py
+!/src/cybercvp/case_manifest.py
+!/src/cybercvp/case_store.py
+!/src/cybercvp/case_cli.py

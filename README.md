@@ -5,8 +5,10 @@ for Linux. CyberCVP is designed to make authorized file analysis and
 evidence processing reproducible without requiring a broader forensic
 toolkit or executing unknown samples.
 
-Version 0.1.0 is a **development release candidate**, not a certified
-forensic acquisition system or a general-purpose malware scanner.
+Version 0.1.0 is the initial public development pre-release.
+Version 0.2.0.dev1 is an **unpublished development candidate** for local
+case management, not a certified forensic acquisition system or a
+general-purpose malware scanner.
 
 ## Capabilities
 
@@ -18,6 +20,7 @@ forensic acquisition system or a general-purpose malware scanner.
 | `evidence` | Register structured file evidence |
 | `report` | Generate a versioned JSON report with an audit event |
 | `scan` | Validate the bundled synthetic YARA Classic rule |
+| `case` | Manage local evidence cases, verify, review and export |
 
 The engine uses checked read-only file descriptors, rejects symbolic links
 in file path components and parent traversal, and checks for observed file
@@ -82,13 +85,45 @@ python3 -m venv .venv
 The package includes only the original reviewed Python components and the
 approved synthetic rule; YARA Classic remains an external system dependency.
 
+## Local case workflow (development candidate)
+
+Use a dedicated **local Linux** store, not a VirtualBox shared folder.
+The following example works with harmless synthetic bytes and no
+additional runtime dependencies. The directory then remains available
+for inspection; it contains only laboratory metadata.
+
+```bash
+lab=$(mktemp -d)
+mkdir -m 700 "$lab/store"
+printf '%s' 'CYBERCVP_SYNTHETIC_LAB_001' > "$lab/sample.txt"
+
+cvp() { PYTHONPATH=src python3 -m cybercvp.cli "$@"; }
+
+case_id=$(cvp case --store "$lab/store" create --label LAB-001 --actor analyst-01 | python3 -c 'import json,sys; print(json.load(sys.stdin)["case_id"])')
+evidence_id=$(cvp case --store "$lab/store" add "$case_id" "$lab/sample.txt" --name sample-01 --actor analyst-01 | python3 -c 'import json,sys; print(json.load(sys.stdin)["evidence_id"])')
+cvp case --store "$lab/store" verify "$case_id" "$evidence_id" "$lab/sample.txt" --actor analyst-01
+cvp case --store "$lab/store" review "$case_id" --actor reviewer-01
+cvp case --store "$lab/store" close "$case_id" --actor reviewer-01
+cvp case --store "$lab/store" list
+cvp case --store "$lab/store" show "$case_id"
+cvp case --store "$lab/store" show "$case_id" --format csv
+```
+
+Case verification exit codes: 0 matching observed content; 1 altered;
+2 inconclusive or operation error. An alteration blocks closure even
+after a subsequent match. The database is local, unencrypted, and its
+records are not authenticated or tamper-proof. Actor labels are declared.
+Case observations are limited to 64 MiB per file. Use only synthetic
+lab data in this development candidate. See the [case security and
+risk-control record](Documentation/Security/Case_Security.md).
+
 ## Tests and validation
 
 ```bash
 PYTHONPATH=src python3 -m pytest -q Tests
 ```
 
-Recorded local development results (2026-12-18):
+Historical v0.1.0 development results (2026-12-18):
 
 | Validation | Result |
 | --- | --- |
@@ -103,7 +138,14 @@ checkpoint. The independent local candidate was also checked: 121 tests
 passed in 0.19 seconds and Gitleaks reported no leaks in its directory scan.
 The results apply to the measured inputs and do not guarantee comprehensive
 security. Re-run CI for each proposed change. The configured public-only workflow tests Python 3.10,
-3.12 and 3.14 on Ubuntu with a 95% coverage gate; remote runs are pending.
+3.12 and 3.14 on Ubuntu with a 95% coverage gate. The new candidate must
+pass the complete workflow before release. Isolated case-only tests can
+be run without pytest:
+
+```bash
+PYTHONPATH=src python3 -m unittest discover -s Tests/unit -p 'test_case_*.py'
+PYTHONPATH=src python3 -m unittest discover -s Tests/integration -p 'test_case_*.py'
+```
 
 See the [validation record](Documentation/Security/Security_Validation.md).
 
@@ -145,7 +187,7 @@ documentation are licensed under Apache-2.0 as described in
 [LICENSE_SCOPE.md](LICENSE_SCOPE.md).
 
 The maintainer approved public distribution of this independent candidate.
-The initial tagged release and remote CI verification remain pending.
+The v0.1.0 pre-release is preserved; v0.2.0.dev1 is not released.
 The candidate does not incorporate third-party tools, private laboratory
 materials or the private repository history. No external program acceptance
 or endorsement is claimed.

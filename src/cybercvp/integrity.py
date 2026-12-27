@@ -9,10 +9,20 @@ from typing import BinaryIO
 from .safe_io import open_regular_file
 
 
-def _hash_stream(stream: BinaryIO, prefix: bytes = b"") -> str:
+def _hash_stream(
+    stream: BinaryIO, prefix: bytes = b"", *, max_bytes: int | None = None
+) -> str:
     """Hash bytes already consumed and the remaining stream."""
+    if max_bytes is not None and (type(max_bytes) is not int or max_bytes < 0):
+        raise ValueError("Invalid byte limit")
+    total = len(prefix)
+    if max_bytes is not None and total > max_bytes:
+        raise ValueError("File exceeds byte limit")
     digest = hashlib.sha256(prefix)
     for chunk in iter(lambda: stream.read(65536), b""):
+        total += len(chunk)
+        if max_bytes is not None and total > max_bytes:
+            raise ValueError("File exceeds byte limit")
         digest.update(chunk)
     return digest.hexdigest()
 
